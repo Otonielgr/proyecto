@@ -2,7 +2,16 @@ const pool = require('../config/db')
 
 exports.list = async (req, res) => {
   try {
-    const { rows } = await pool.query('SELECT * FROM entradas ORDER BY fecha DESC LIMIT 100')
+    const { rows } = await pool.query(`
+      SELECT e.id AS id_entrada, e.fecha, e.observaciones,
+             de.cantidad, de.precio_unitario AS precio_costo,
+             p.nombre AS producto
+      FROM entradas e
+      JOIN detalle_entrada de ON de.id_entrada = e.id
+      JOIN productos p ON p.id = de.id_producto
+      ORDER BY e.fecha DESC
+      LIMIT 100
+    `)
     return res.json({ ok: true, entries: rows })
   } catch (error) {
     console.error('list entries error:', error)

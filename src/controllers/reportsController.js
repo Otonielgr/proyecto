@@ -2,10 +2,10 @@ const pool = require('../config/db')
 
 exports.dashboard = async (_req, res) => {
   try {
-    const [{ total_productos }] = (await pool.query('SELECT COUNT(*)::int AS total_productos FROM productos')).rows
-    const [{ total_ventas }] = (await pool.query('SELECT COUNT(*)::int AS total_ventas FROM ventas WHERE fecha::date = CURRENT_DATE')).rows
-    const [{ total_ganancias }] = (await pool.query('SELECT COALESCE(SUM(total), 0)::numeric AS total_ganancias FROM ventas')).rows
-    const [{ stock_bajo }] = (await pool.query('SELECT COUNT(*)::int AS stock_bajo FROM productos WHERE stock <= 10')).rows
+    const { rows: [{ total_productos }] } = await pool.query('SELECT COUNT(*)::int AS total_productos FROM productos')
+    const { rows: [{ total_ventas }] } = await pool.query("SELECT COUNT(*)::int AS total_ventas FROM ventas WHERE fecha::date = CURRENT_DATE")
+    const { rows: [{ total_ganancias }] } = await pool.query('SELECT COALESCE(SUM(total), 0)::numeric AS total_ganancias FROM ventas')
+    const { rows: [{ stock_bajo }] } = await pool.query('SELECT COUNT(*)::int AS stock_bajo FROM productos WHERE stock <= 10')
 
     const { rows: recentSales } = await pool.query(`
       SELECT v.id AS id_venta, v.cliente, v.fecha, v.total,
@@ -14,13 +14,21 @@ exports.dashboard = async (_req, res) => {
       FROM ventas v
       LEFT JOIN detalle_venta dv ON dv.id_venta = v.id
       LEFT JOIN productos p ON p.id = dv.id_producto
-      GROUP BY v.id, v.cliente, v.fecha, v.total
+      GROUP BY v.id
       ORDER BY v.fecha DESC
       LIMIT 5
     `)
 
+    const { rows: categoriesData } = await pool.query(`
+      SELECT c.nombre, COUNT(p.id)::int AS total
+      FROM categorias c
+      LEFT JOIN productos p ON p.id_categoria = c.id
+      GROUP BY c.id, c.nombre
+      ORDER BY total DESC
+    `)
+
     const { rows: weeklyData } = await pool.query(`
-      SELECT TO_CHAR(fecha, 'Dy') AS day,
+      SELECT TO_CHAR(fecha::date, 'Dy') AS day,
              fecha::date AS date,
              COUNT(*)::int AS sales,
              COALESCE(SUM(total), 0)::numeric AS revenue
@@ -30,10 +38,21 @@ exports.dashboard = async (_req, res) => {
       ORDER BY fecha::date ASC
     `)
 
-    return res.json({ ok: true, stats: { total_productos, total_ventas, total_ganancias: Number(total_ganancias), stock_bajo }, recentSales, weeklyData })
+    return res.json({
+      ok: true,
+      stats: {
+        total_productos,
+        total_ventas,
+        total_ganancias: Number(total_ganancias),
+        stock_bajo
+      },
+      recentSales,
+      weeklyData,
+      categoriesData
+    })
   } catch (error) {
-    console.error('dashboard error:', error)
-    return res.status(500).json({ ok: false, message: 'Error al generar dashboard' })
+    console.error('dashboard error:', error.message, error.stack)
+    return res.status(500).json({ ok: false, message: error.message })
   }
 }
 
@@ -46,7 +65,6 @@ exports.sales = async (_req, res) => {
       LEFT JOIN detalle_venta dv ON dv.id_venta = v.id
       GROUP BY v.id
       ORDER BY v.fecha DESC
-      LIMIT 100
     `)
     return res.json({ ok: true, sales: rows })
   } catch (error) {
@@ -99,3 +117,4 @@ exports.stock = async (_req, res) => {
     return res.status(500).json({ ok: false, message: 'Error al obtener stock' })
   }
 }
+

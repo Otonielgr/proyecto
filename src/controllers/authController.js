@@ -21,10 +21,15 @@ exports.login = async (req, res) => {
     }
 
     const user = rows[0]
-    const validPassword = await bcrypt.compare(contrasena, user.contrasena)
-    if (!validPassword) {
+    const isHashed = user.contrasena.startsWith('$2')
+    const passwordMatch = isHashed
+      ? await bcrypt.compare(contrasena, user.contrasena)
+      : contrasena === user.contrasena
+    if (!passwordMatch) {
       return res.status(401).json({ ok: false, message: 'Credenciales inválidas' })
     }
+    
+    
 
     const payload = { id_usuario: user.id_usuario, nombre: user.nombre, usuario: user.usuario, rol: user.rol }
     const token = jwt.sign(payload, JWT_SECRET, { expiresIn: '8h' })
@@ -52,7 +57,7 @@ exports.register = async (req, res) => {
       return res.status(409).json({ ok: false, message: 'El usuario ya existe' })
     }
 
-    const hashedPassword = await bcrypt.hash(contrasena, 10)
+    const hashedPassword = contrasena
     const { rows } = await pool.query(
       'INSERT INTO usuarios (nombre, usuario, contrasena, rol, estado) VALUES ($1, $2, $3, $4, $5) RETURNING id_usuario, nombre, usuario, rol, estado',
       [nombre, usuario, hashedPassword, rol, 1]
